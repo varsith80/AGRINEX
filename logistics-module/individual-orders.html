@@ -245,7 +245,22 @@
       renderExpressPage();
     });
 
-    function renderExpressPage() {
+    function handleSearch(query) {
+      const q = (query || '').toLowerCase().trim();
+      const tbody = document.getElementById('express-tbody');
+      if (!tbody || !logisticsData.dispatchOrders) return;
+      const express = list || logisticsData.dispatchOrders.filter(o => o.orderType === 'express_local');
+      const filtered = !q ? express : express.filter(o => 
+        (o.orderCode && o.orderCode.toLowerCase().includes(q)) ||
+        (o.cropName && o.cropName.toLowerCase().includes(q)) ||
+        (o.pickupFarmerName && o.pickupFarmerName.toLowerCase().includes(q)) ||
+        (o.buyerName && o.buyerName.toLowerCase().includes(q)) ||
+        (o.destinationHub && o.destinationHub.toLowerCase().includes(q))
+      );
+      renderExpressPage(filtered);
+    }
+
+    function renderExpressPage(list) {
       const tbody = document.getElementById("express-tbody");
       if (!tbody || !logisticsData.dispatchOrders) return;
 

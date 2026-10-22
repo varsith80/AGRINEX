@@ -1484,7 +1484,7 @@
                 ${isViable ? '+ ₹ ' + (arb.net_gain_qt / 100.0).toFixed(2) + ' /kg (+' + arb.roi_pct + '%)' : (window.tText ? window.tText('No net gain') : 'No net gain')}
               </td>
               <td style="padding: 10px 12px; text-align: right;">
-                <button style="padding: 4px 10px; border-radius: 999px; border: 1px solid ${isViable ? '#166534' : '#cbd5e1'}; background: ${isViable ? '#dcfce7' : '#ffffff'}; color: ${isViable ? '#166534' : '#64748b'}; font-weight: 700; font-size: 0.72rem; cursor: pointer;">
+                <button onclick="handleArbitrageAction('${targetMandiDisp.replace(/'/g, "\\'")}', ${isViable})" style="padding: 4px 10px; border-radius: 999px; border: 1px solid ${isViable ? '#166534' : '#cbd5e1'}; background: ${isViable ? '#dcfce7' : '#ffffff'}; color: ${isViable ? '#166534' : '#64748b'}; font-weight: 700; font-size: 0.72rem; cursor: pointer;">
                   ${isViable ? (window.tText ? window.tText('Book Freight') : 'Book Freight') : (window.tText ? window.tText('Monitor') : 'Monitor')}
                 </button>
               </td>
@@ -1496,6 +1496,20 @@
       }
 
       document.getElementById("mandi-modal").classList.add("active");
+    }
+
+    function handleArbitrageAction(mandiName, isViable) {
+      if (isViable) {
+        if (confirm("Do you want to book dispatch and transit freight to " + mandiName + "?")) {
+          window.location.href = "orders-shipments.html?destination=" + encodeURIComponent(mandiName);
+        }
+      } else {
+        if (window.AgriNexGuard && AgriNexGuard.toast) {
+          AgriNexGuard.toast("Added " + mandiName + " to your regional price-watch monitor.", "info");
+        } else {
+          alert("Added " + mandiName + " to your regional price-watch monitor.");
+        }
+      }
     }
 
     function closeMandiModal() {

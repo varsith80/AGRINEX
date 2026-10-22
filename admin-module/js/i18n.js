@@ -1859,7 +1859,8 @@
   }
 
   // 11. LANGUAGE SWITCH CONTROLLER
-  function setAdminLanguage(lang) {
+  const AGX_ADMIN_TAB_ID = 'admin_tab_' + Math.random().toString(36).substring(2, 9);
+  function setAdminLanguage(lang, shouldBroadcast = true) {
     if (!['en', 'hi', 'mr'].includes(lang)) lang = 'en';
 
     try {
@@ -2013,7 +2014,7 @@
 
     // BroadcastChannel sync across modules and tabs
     try {
-      if (typeof BroadcastChannel !== 'undefined') {
+      if (typeof BroadcastChannel !== 'undefined' && typeof window !== 'undefined') {
         const bc = new BroadcastChannel('agrinex_language_sync');
         bc.onmessage = function (ev) {
           if (ev.data && ev.data.lang && ['en', 'hi', 'mr'].includes(ev.data.lang) && ev.data.lang !== getAdminLanguage()) {

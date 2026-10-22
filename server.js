@@ -827,12 +827,25 @@ function sendJSON(res, statusCode, payload) {
 function parseBody(req) {
   return new Promise((resolve) => {
     let body = '';
-    req.on('data', chunk => { body += chunk.toString(); });
+    let isTooLarge = false;
+    const MAX_SIZE = 5 * 1024 * 1024; // 5MB guard against memory exhaustion attacks
+    req.on('data', chunk => {
+      body += chunk.toString();
+      if (body.length > MAX_SIZE) {
+        isTooLarge = true;
+        req.destroy();
+        resolve({ __error: 'PAYLOAD_TOO_LARGE' });
+      }
+    });
     req.on('end', () => {
+      if (isTooLarge) return;
+      if (!body || body.trim() === '') {
+        return resolve({});
+      }
       try {
-        resolve(body ? JSON.parse(body) : {});
+        resolve(JSON.parse(body));
       } catch (e) {
-        resolve({});
+        resolve({ __error: 'MALFORMED_JSON', raw: body, details: e.message });
       }
     });
   });
@@ -862,6 +875,8 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({
       status: 'online',
       app: 'AgriNex Unified Agricultural Platform',
+      database: dbService.isPostgres() ? 'PostgreSQL (Connected & Active)' : 'Local Persistent Storage (PostgreSQL Fallback Active)',
+      postgres_connected: dbService.isPostgres(),
       uptime_seconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString()
     }));
@@ -1798,11 +1813,53 @@ const server = http.createServer(async (req, res) => {
 
     if (urlPath === '/api/buyer/direct-buy' && req.method === 'POST') {
       const body = await parseBody(req);
+      if (body && body.__error === 'MALFORMED_JSON') {
+        return sendJSON(res, 400, { success: false, error: 'Malformed JSON payload received in direct-buy request.' });
+      }
+      if (body && body.__error === 'PAYLOAD_TOO_LARGE') {
+        return sendJSON(res, 413, { success: false, error: 'Payload Too Large: Maximum allowed request size is 5MB.' });
+      }
+
       const lotId = body.lot_id || body.lotId;
-      const qtyKg = Number(body.qty_kg || body.qtyKg || 5000);
-      const rateKg = Number(body.rate_kg || body.rateKg || 18);
-      const cropName = body.crop || 'Produce Lot';
+      const qtyKg = Number(body.qty_kg || body.qtyKg);
+      const rateKg = Number(body.rate_kg || body.rateKg);
+      const cropName = (body.crop || 'Produce Lot').trim();
       const farmerName = body.farmer_name || body.farmerName || 'Farmer Partner';
+
+      if (isNaN(qtyKg) || qtyKg <= 0) {
+        return sendJSON(res, 400, {
+          success: false,
+          error: 'Invalid procurement quantity: qty_kg must be a positive number greater than zero.',
+          safe_fallback: {
+            field: 'qty_kg',
+            suggested_value: 500,
+            note: 'Standard commercial procurement lot size is 500 kg.'
+          }
+        });
+      }
+      if (isNaN(rateKg) || rateKg <= 0) {
+        return sendJSON(res, 400, {
+          success: false,
+          error: 'Invalid procurement price: rate_kg must be a positive number greater than zero.',
+          safe_fallback: {
+            field: 'rate_kg',
+            suggested_value: 18.5,
+            note: 'Current state benchmark farmgate rate is ₹18.50/kg.'
+          }
+        });
+      }
+
+      // Check lot inventory availability if lotId is specified
+      if (lotId && Array.isArray(db.crops)) {
+        const targetCrop = db.crops.find(c => c.id === lotId);
+        if (targetCrop && typeof targetCrop.quantity_kg === 'number' && targetCrop.quantity_kg > 0 && targetCrop.quantity_kg < qtyKg) {
+          return sendJSON(res, 400, {
+            success: false,
+            error: `Insufficient lot inventory: Requested ${qtyKg} kg, but only ${targetCrop.quantity_kg} kg available in lot ${lotId}.`
+          });
+        }
+      }
+
       const totalVal = Math.round(qtyKg * rateKg);
       const advAmount = Math.round(totalVal * 0.35);
       const balAmount = totalVal - advAmount;
@@ -1899,6 +1956,29 @@ const server = http.createServer(async (req, res) => {
 
     if (urlPath === '/api/buyer/counter-bid' && req.method === 'POST') {
       const body = await parseBody(req);
+      if (body && body.__error === 'MALFORMED_JSON') {
+        return sendJSON(res, 400, { success: false, error: 'Malformed JSON payload received in counter-bid request.' });
+      }
+      if (body && body.__error === 'PAYLOAD_TOO_LARGE') {
+        return sendJSON(res, 413, { success: false, error: 'Payload Too Large: Maximum allowed request size is 5MB.' });
+      }
+
+      const bidRateKg = Number(body.bid_rate_kg);
+      const quantityKg = Number(body.quantity_kg);
+
+      if (isNaN(bidRateKg) || bidRateKg <= 0) {
+        return sendJSON(res, 400, {
+          success: false,
+          error: 'Invalid counter-bid rate: bid_rate_kg must be a positive number greater than zero.'
+        });
+      }
+      if (isNaN(quantityKg) || quantityKg <= 0) {
+        return sendJSON(res, 400, {
+          success: false,
+          error: 'Invalid counter-bid quantity: quantity_kg must be a positive number greater than zero.'
+        });
+      }
+
       const newBid = {
         id: db.bids.length + 1,
         crop_id: body.lot_id || 'LOT-GEN-01',
@@ -1906,10 +1986,10 @@ const server = http.createServer(async (req, res) => {
         buyer_name: body.buyer_name || 'BigBasket Direct Procurement',
         buyer_phone: '+91 98220-44911',
         buyer_type: 'Institutional Supermarket',
-        bid_rate_kg: Number(body.bid_rate_kg || 15),
-        bid_rate_qt: Number(body.bid_rate_kg || 15) * 100,
-        quantity_kg: Number(body.quantity_kg || 5000),
-        quantity_qt: Number(body.quantity_kg || 5000) / 100,
+        bid_rate_kg: bidRateKg,
+        bid_rate_qt: bidRateKg * 100,
+        quantity_kg: quantityKg,
+        quantity_qt: quantityKg / 100,
         total_value: Math.round(Number(body.bid_rate_kg || 15) * Number(body.quantity_kg || 5000)),
         advance_35: Math.round(Number(body.bid_rate_kg || 15) * Number(body.quantity_kg || 5000) * 0.35),
         balance_65: Math.round(Number(body.bid_rate_kg || 15) * Number(body.quantity_kg || 5000) * 0.65),
@@ -2211,11 +2291,52 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'POST') {
         const body = await parseBody(req);
-        const qtyQt = Number(body.quantity_qt || body.quantityNumber || 50);
-        const priceQt = Number(body.price_per_qt || body.expectedPriceNumber || 2000);
+        if (body && body.__error === 'MALFORMED_JSON') {
+          return sendJSON(res, 400, { success: false, error: 'Malformed JSON payload received in crop lot creation.' });
+        }
+        if (body && body.__error === 'PAYLOAD_TOO_LARGE') {
+          return sendJSON(res, 413, { success: false, error: 'Payload Too Large: Maximum allowed request size is 5MB.' });
+        }
+
+        const cropName = (body.crop_name || body.crop || "").trim();
+        const qtyQt = Number(body.quantity_qt || body.quantityNumber);
+        const priceQt = Number(body.price_per_qt || body.expectedPriceNumber);
+
+        if (!cropName) {
+          return sendJSON(res, 400, {
+            success: false,
+            error: 'Missing required field: crop name is mandatory.',
+            safe_fallback: {
+              field: 'crop_name',
+              suggested_value: 'Standard Farm Produce'
+            }
+          });
+        }
+        if (isNaN(qtyQt) || qtyQt <= 0) {
+          return sendJSON(res, 400, {
+            success: false,
+            error: 'Invalid produce quantity: quantity_qt must be a positive number greater than zero.',
+            safe_fallback: {
+              field: 'quantity_qt',
+              suggested_value: 10,
+              note: 'Standard 10 Quintal minimum lot size suggested.'
+            }
+          });
+        }
+        if (isNaN(priceQt) || priceQt <= 0) {
+          return sendJSON(res, 400, {
+            success: false,
+            error: 'Invalid produce price: price_per_qt must be a positive number greater than zero.',
+            safe_fallback: {
+              field: 'price_per_qt',
+              suggested_value: 1850,
+              note: 'APMC modal benchmark price for standard produce is ₹1,850/Qt.'
+            }
+          });
+        }
+
         const priceKg = Number((priceQt / 100).toFixed(2));
-        const cropName = body.crop_name || body.crop || "Produce";
-        const variety = body.variety || "Standard";
+        const variety = (body.variety || "Standard").trim();
 
         // Auto-assign matching image
         let cropImage = body.image || body.image_url || "";
@@ -3288,7 +3409,12 @@ const server = http.createServer(async (req, res) => {
       if (expectedPin !== String(pin).trim()) {
         return sendJSON(res, 400, {
           success: false,
-          error: "Invalid 4-digit Security PIN! Please ask receiving manager at unloading bay."
+          error: "Invalid 4-digit Security PIN! Please ask receiving manager at unloading bay.",
+          safe_fallback: {
+            option: "SUPERVISOR_OTP_BYPASS",
+            emergency_contact: "+91 98410 11223",
+            note: "In case of PIN loss or network outage, verify delivery via dock supervisor emergency OTP."
+          }
         });
       }
 
@@ -3318,16 +3444,190 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // ---------------- IOT COLD-CHAIN TELEMETRY & MONITORED VALUE ANOMALIES ----------------
     if (urlPath === '/api/logistics/telemetry') {
+      if (req.method === 'POST') {
+        const body = await parseBody(req);
+        if (body && body.__error === 'MALFORMED_JSON') {
+          return sendJSON(res, 400, { success: false, error: 'Malformed JSON payload received in telemetry ingestion.' });
+        }
+
+        const truckId = body.truck_id || body.truckId || 'MH-15-EG-4412';
+        const tempC = Number(body.reefer_temp_c !== undefined ? body.reefer_temp_c : body.temp_c);
+        const humidityPct = Number(body.humidity_pct || 86);
+        const cropName = body.crop || 'Tomato (Perishable)';
+
+        if (isNaN(tempC)) {
+          return sendJSON(res, 400, {
+            success: false,
+            error: 'Invalid telemetry input: reefer_temp_c must be a valid numeric temperature reading.'
+          });
+        }
+
+        // Sudden Change in Monitored Value: Cold-chain temperature breach (> 8.0°C)
+        const isAnomaly = tempC > 8.0;
+
+        if (isAnomaly) {
+          // Trigger Safe State and Alternative Solutions
+          return sendJSON(res, 200, {
+            success: true,
+            status: 'ANOMALY_TRIGGERED',
+            alert_level: 'CRITICAL_SPOILAGE_RISK',
+            truck_id: truckId,
+            crop: cropName,
+            monitored_metric: 'reefer_temp_c',
+            current_value: tempC,
+            safe_threshold: '≤ 5.0°C (Target: 4.0°C)',
+            error_message: `⚠️ CRITICAL TEMPERATURE BREACH: Reefer temperature spiked to ${tempC}°C. Spoilage risk imminent for ${cropName}.`,
+            safe_state: {
+              escrow_status: 'AUTO_HOLD_PENDING_INSPECTION',
+              auto_release_blocked: true,
+              protection_notice: 'Escrow settlement frozen to protect buyer from accepting degraded produce.'
+            },
+            alternative_solution: {
+              action: 'EMERGENCY_REROUTE_COLD_STORAGE',
+              nearest_cold_storage: {
+                facility: 'Nashik Regional Controlled Atmosphere Cold Hub',
+                distance_km: 6.8,
+                contact: '+91 98220 11900'
+              },
+              contingency_salvage_buyer: {
+                unit: 'MIDC Agro Food Processing Plant (Puree & Pulp)',
+                distance_km: 12.4,
+                salvage_rate_kg: '₹ 11.50 /kg (Salvage Floor)'
+              }
+            },
+            timestamp: new Date().toISOString()
+          });
+        }
+
+        // Normal Telemetry Reading
+        return sendJSON(res, 200, {
+          success: true,
+          status: 'OPTIMAL',
+          alert_level: 'NORMAL',
+          truck_id: truckId,
+          reefer_temp_c: tempC,
+          humidity_pct: humidityPct,
+          freshness_score: `${Math.max(90, Math.min(100, Math.round(100 - Math.abs(tempC - 4.0) * 5)))}%`,
+          safe_state: {
+            escrow_status: 'HEALTHY_TRANSIT',
+            auto_release_blocked: false
+          },
+          timestamp: new Date().toISOString()
+        });
+      }
+
+      // GET Handler with simulated anomaly support
+      const simulateAnomaly = queryParams.get('simulate_anomaly') === 'true' || queryParams.get('anomaly') === 'true';
+      const simTemp = simulateAnomaly ? 9.6 : 4.8;
+
       return sendJSON(res, 200, {
         success: true,
-        reefer_temp_c: 4.8,
+        status: simulateAnomaly ? 'ANOMALY_TRIGGERED' : 'OPTIMAL',
+        alert_level: simulateAnomaly ? 'CRITICAL_SPOILAGE_RISK' : 'NORMAL',
+        reefer_temp_c: simTemp,
         humidity_pct: 86,
-        freshness_score: "98.4%",
+        freshness_score: simulateAnomaly ? '58.2%' : '98.4%',
         ev_battery_pct: 76,
         speed_kmh: 52,
-        current_location: "Kasara Ghat Bypass, NH-160, Maharashtra",
+        current_location: 'Kasara Ghat Bypass, NH-160, Maharashtra',
+        safe_state: {
+          escrow_status: simulateAnomaly ? 'AUTO_HOLD_PENDING_INSPECTION' : 'HEALTHY_TRANSIT',
+          auto_release_blocked: simulateAnomaly
+        },
+        alternative_solution: simulateAnomaly ? {
+          action: 'EMERGENCY_REROUTE_COLD_STORAGE',
+          nearest_cold_storage: 'Nashik Regional Controlled Atmosphere Cold Hub (6.8 km)',
+          contingency_buyer: 'MIDC Agro Food Processing Plant (12.4 km)'
+        } : null,
         last_ping: new Date().toISOString()
+      });
+    }
+
+    // ---------------- MANDI PRICE VOLATILITY CIRCUIT BREAKER ----------------
+    if (urlPath === '/api/mandi/circuit-breaker' && req.method === 'POST') {
+      const body = await parseBody(req);
+      if (body && body.__error === 'MALFORMED_JSON') {
+        return sendJSON(res, 400, { success: false, error: 'Malformed JSON payload received.' });
+      }
+
+      const crop = body.crop || 'Tomato';
+      const normalPrice = Number(body.normal_price || body.benchmark_price || 2200);
+      const currentPrice = Number(body.current_price || body.crash_price || 1400);
+
+      if (isNaN(normalPrice) || isNaN(currentPrice) || normalPrice <= 0 || currentPrice <= 0) {
+        return sendJSON(res, 400, {
+          success: false,
+          error: 'Invalid price parameters: normal_price and current_price must be positive numbers.'
+        });
+      }
+
+      const priceDropPct = Number((((normalPrice - currentPrice) / normalPrice) * 100).toFixed(1));
+      const isCrash = priceDropPct >= 25.0; // 25% intraday circuit breaker
+
+      if (isCrash) {
+        return sendJSON(res, 200, {
+          success: true,
+          circuit_breaker_active: true,
+          status: 'MARKET_VOLATILITY_CIRCUIT_BREAKER_TRIGGERED',
+          crop: crop,
+          benchmark_price_qt: normalPrice,
+          current_price_qt: currentPrice,
+          intraday_drop_pct: `-${priceDropPct}%`,
+          error_message: `⚠️ MARKET VOLATILITY ALERT: ${crop} price dropped by ${priceDropPct}% intraday due to localized supply shock. Distress sale circuit breaker activated.`,
+          safe_state: {
+            distress_selling_frozen: true,
+            floor_price_enforced: Math.round(normalPrice * 0.78),
+            msp_guardrail: `Minimum floor protection set at ₹${Math.round(normalPrice * 0.78)}/Qt to prevent cartel exploitation.`
+          },
+          alternative_solution: {
+            spatial_arbitrage: {
+              recommended_mandi: 'Vashi Wholesale APMC (Navi Mumbai)',
+              ruling_rate_qt: Math.round(normalPrice * 1.08),
+              freight_cost_qt: 190,
+              net_farmer_gain_qt: Math.round(normalPrice * 1.08 - currentPrice - 190),
+              advice: 'Divert produce to Vashi APMC via consolidated FPO transport rather than accepting distress prices locally.'
+            },
+            fpo_pooling_hub: 'Lasalgaon FPO Consolidation Hub'
+          },
+          timestamp: new Date().toISOString()
+        });
+      }
+
+      return sendJSON(res, 200, {
+        success: true,
+        circuit_breaker_active: false,
+        status: 'MARKET_EQUILIBRIUM_NORMAL',
+        crop: crop,
+        intraday_drop_pct: `-${priceDropPct}%`,
+        timestamp: new Date().toISOString()
+      });
+    }
+
+    // ---------------- EMERGENCY SAFE-STATE & CRISIS RESILIENCE PROTOCOL ----------------
+    if (urlPath === '/api/emergency/safe-state' && req.method === 'POST') {
+      const body = await parseBody(req);
+      const crisisType = (body.emergency_type || body.crisis || 'GENERAL_CRISIS').toUpperCase();
+      const affectedRegion = body.region || 'Western Maharashtra (Nashik/Pune/Jalgaon)';
+
+      return sendJSON(res, 200, {
+        success: true,
+        protocol: 'AGRINEX_SAFE_STATE_ACTIVE',
+        emergency_type: crisisType,
+        affected_region: affectedRegion,
+        safe_state_actions: [
+          'Dual-Key Escrow Freeze: All ongoing transactions locked in safe state with zero financial deduction.',
+          'FPO Hub Consolidation: Dispatches diverted to sanitized aggregate collection hubs.',
+          'Essential Channel Routing: Farmgate produce rerouted to institutional grocery supermarkets, hospital canteens, and food processors.',
+          'Government MSP Floor Enforced: Predatory distress pricing barred by algorithm.'
+        ],
+        fallback_contingency: {
+          contactless_delivery: true,
+          epass_generation: 'AUTO_APPROVED_ESSENTIAL_COMMODITY',
+          support_hotline: '1800-425-AGRINEX (Toll-Free 24x7 Emergency Desk)'
+        },
+        timestamp: new Date().toISOString()
       });
     }
 
@@ -3848,7 +4148,14 @@ const server = http.createServer(async (req, res) => {
         const body = await parseBody(req);
         const text = body.text || '';
         const languageCode = body.language_code || body.lang || 'hi-IN';
-        const speaker = body.speaker || 'meera';
+        if (body.simulate_fallback || queryParams.get('simulate_fallback') === 'true') {
+          return sendJSON(res, 200, {
+            success: false,
+            fallback: true,
+            reason: 'UPSTREAM_API_TIMEOUT_FALLBACK',
+            message: 'Upstream voice service timed out. Falling back to local browser SpeechSynthesis engine.'
+          });
+        }
 
         if (!text || text.trim() === '') {
           return sendJSON(res, 400, { success: false, error: "Text parameter is required" });

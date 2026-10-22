@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgriNex - Create an Account</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/auth.css" />
+</head>
+<body>
+
+  <!-- Top Navbar -->
+  <header class="auth-navbar">
+    <a href="../index.html" class="auth-brand">
+      <div class="auth-logo-box">
+        <img src="../farmer-module/assets/images/wheat-logo.png" alt="AgriNex Wheat" class="brand-wheat-img" onerror="this.src='../assets/images/wheat-logo.png'" />
+      </div>
+      <span class="auth-brand-title">Agri<span class="auth-brand-accent">Nex</span></span>
+    </a>
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <a href="index.html" class="auth-back-link" title="Select Stakeholder Role">
+        🔀 All Portals
+      </a>
+      <a href="../index.html" class="auth-back-link" title="Return to Main Website">
+        🏠 Home
+      </a>
+    </div>
+  </header>
+
+  <!-- Register Main Body -->
+  <main class="auth-wrapper">
+    <div class="auth-card" style="max-width: 520px;">
+      
+      <!-- Tab Navigation Switcher -->
+      <div class="auth-tabs">
+        <a href="index.html" class="auth-tab-btn">
+          <span>🔑 Role Login</span>
+        </a>
+        <a href="register.html" class="auth-tab-btn active">
+          <span>✨ Create Account</span>
+        </a>
+      </div>
+
+      <h2 class="auth-title">Join AgriNex Platform</h2>
+      <p class="auth-subtitle">Create your verified account for Direct Agricultural Trade & Smart Logistics.</p>
+
+      <!-- Alert Message Box -->
+      <div id="auth-alert" class="auth-alert"></div>
+
+      <!-- Quick Demo Access Banner -->
+      <div class="demo-creds-card" style="background: #f0fdf4; border-color: #86efac;">
+        <div class="demo-creds-header" style="color: #15803d;">
+          <span>⚡ Want to test without creating an account?</span>
+        </div>
+        <p style="margin-bottom: 8px; font-size: 0.78rem; color: #166534;">Use pre-configured instant demo profiles with full features unlocked:</p>
+        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;">
+          <button type="button" class="btn-one-click" style="background: #15803d;" onclick="AgriNexAuth.quickLogin('farmer')">🌾 Farmer Demo</button>
+          <button type="button" class="btn-one-click" style="background: #1d4ed8;" onclick="AgriNexAuth.quickLogin('buyer')">🏢 Buyer Demo</button>
+          <button type="button" class="btn-one-click" style="background: #7e22ce;" onclick="AgriNexAuth.quickLogin('logistics')">🚚 Logistics Demo</button>
+          <button type="button" class="btn-one-click" style="background: #b91c1c;" onclick="AgriNexAuth.quickLogin('admin')">🛡️ Admin Demo</button>
+        </div>
+      </div>
+
+      <!-- Registration Form -->
+      <form id="form-register" onsubmit="handleRegisterSubmit(event)">
+        
+        <div class="form-group">
+          <label class="form-label">Select Your Account Type *</label>
+          <div class="role-chips-group">
+            <label class="role-chip-label active" id="chip-farmer">
+              <input type="radio" name="accountRole" value="farmer" checked onchange="updateRoleTheme('farmer')" />
+              <span>🌾 Farmer</span>
+            </label>
+            <label class="role-chip-label" id="chip-buyer">
+              <input type="radio" name="accountRole" value="buyer" onchange="updateRoleTheme('buyer')" />
+              <span>🏢 Buyer / Mill</span>
+            </label>
+            <label class="role-chip-label" id="chip-logistics">
+              <input type="radio" name="accountRole" value="logistics" onchange="updateRoleTheme('logistics')" />
+              <span>🚚 Logistics Fleet</span>
+            </label>
+            <label class="role-chip-label" id="chip-admin">
+              <input type="radio" name="accountRole" value="admin" onchange="updateRoleTheme('admin')" />
+              <span>🛡️ Mandi Admin</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Full Name *</label>
+            <input type="text" id="reg-name" class="form-input" placeholder="e.g. Ramesh Kumar" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mobile Number *</label>
+            <input type="tel" id="reg-phone" class="form-input" placeholder="e.g. 9876543210" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Email Address *</label>
+          <input type="email" id="reg-email" class="form-input" placeholder="e.g. yourname@example.com" required />
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" id="lbl-org-name">Farm / Business Name</label>
+            <input type="text" id="reg-org" class="form-input" placeholder="e.g. Green Valley Farms" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Location / District *</label>
+            <input type="text" id="reg-location" class="form-input" placeholder="e.g. Lasalgaon, Nashik" value="Lasalgaon APMC Yard, Nashik, Maharashtra" required />
+          </div>
+        </div>
+
+        <!-- Exact Latitude & Longitude Coordinates for Haversine Calculation -->
+        <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 10px; padding: 12px; margin-bottom: 16px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <label class="form-label" style="margin: 0; color: #166534; font-weight: 700; display: flex; align-items: center; gap: 6px;">
+              <span>🌐</span> Exact Registered Coordinates (Haversine Geo-point) *
+            </label>
+            <span style="font-size: 0.68rem; background: #bbf7d0; color: #14532d; padding: 2px 8px; border-radius: 999px; font-weight: 800;">NO GPS HARDWARE REQUIRED</span>
+          </div>
+          <p style="font-size: 0.73rem; color: #15803d; margin: 0 0 10px 0; line-height: 1.4;">
+            AgriNex computes pickup and freight distance via the <strong>Haversine Geodesic Formula</strong> directly from your registered Latitude &amp; Longitude.
+          </p>
+
+          <div style="margin-bottom: 8px;">
+            <label class="form-label" style="font-size: 0.74rem; color: #1e293b;">Quick-Select APMC Mandi / Farmgate Region:</label>
+            <select id="reg-preset-mandi" class="form-input" style="font-size: 0.8rem; padding: 7px 10px;" onchange="applyMandiPreset(this.value)">
+              <option value="lasalgaon" selected>📍 Lasalgaon APMC Mega Yard, Nashik (Lat: 20.1472° N, Long: 74.2255° E)</option>
+              <option value="narayangaon">📍 Narayangaon APMC Yard, Junnar, Pune (Lat: 19.1197° N, Long: 73.9782° E)</option>
+              <option value="pimpalgaon">📍 Pimpalgaon Baswant APMC, Nashik (Lat: 20.1738° N, Long: 73.9856° E)</option>
+              <option value="sangli">📍 Sangli Spices &amp; Turmeric Park, Sangli (Lat: 16.8524° N, Long: 74.5815° E)</option>
+              <option value="erode">📍 Thindal Farmgate Cluster, Erode, TN (Lat: 11.3190° N, Long: 77.6880° E)</option>
+              <option value="latur">📍 Latur Mega Silo Complex, Marathwada (Lat: 18.4088° N, Long: 76.5604° E)</option>
+              <option value="nagpur">📍 Kalmeshwar Citrus Yard, Nagpur (Lat: 21.2333° N, Long: 78.9167° E)</option>
+              <option value="custom">✏️ Enter Custom Latitude &amp; Longitude</option>
+            </select>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" style="font-size: 0.74rem;">Latitude (° N) *</label>
+              <input type="number" id="reg-latitude" class="form-input" step="0.0001" placeholder="e.g. 20.1472" value="20.1472" required />
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" style="font-size: 0.74rem;">Longitude (° E) *</label>
+              <input type="number" id="reg-longitude" class="form-input" step="0.0001" placeholder="e.g. 74.2255" value="74.2255" required />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Password *</label>
+            <input type="password" id="reg-password" class="form-input" placeholder="Create password" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Confirm Password *</label>
+            <input type="password" id="reg-password-confirm" class="form-input" placeholder="Repeat password" required />
+          </div>
+        </div>
+
+        <div class="form-row-remember" style="margin-bottom: 18px;">
+          <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.78rem;">
+            <input type="checkbox" id="reg-terms" required checked /> I agree to AgriNex Terms & Fair Trade Policy
+          </label>
+        </div>
+
+        <button type="submit" id="btn-submit-reg" class="btn-submit-auth">
+          <span>Create Account & Enter Dashboard</span>
+          <span>→</span>
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        Already have an account? <a href="index.html">Sign in to Portal</a>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/auth_db.js"></script>
+  <script>
+    // Read query parameter for initial role
+    const urlParams = new URLSearchParams(window.location.search);
+    const preRole = urlParams.get('role');
+    if (preRole && ['farmer', 'buyer', 'logistics', 'admin'].includes(preRole)) {
+      const radio = document.querySelector(input[name="accountRole"][value=""]);
+      if (radio) {
+        radio.checked = true;
+        updateRoleTheme(preRole);
+      }
+    }
+
+    function updateRoleTheme(role) {
+      document.querySelectorAll('.role-chip-label').forEach(el => el.classList.remove('active'));
+      const activeChip = document.getElementById(chip-);
+      if (activeChip) activeChip.classList.add('active');
+
+      const submitBtn = document.getElementById('btn-submit-reg');
+      const orgLabel = document.getElementById('lbl-org-name');
+      const orgInput = document.getElementById('reg-org');
+
+      if (role === 'farmer') {
+        submitBtn.style.backgroundColor = '#0c5a36';
+        orgLabel.textContent = 'Farm / Land Name (Optional)';
+        orgInput.placeholder = 'e.g. Green Valley Farms';
+      } else if (role === 'buyer') {
+        submitBtn.style.backgroundColor = '#1d4ed8';
+        orgLabel.textContent = 'Company / Mill Name *';
+        orgInput.placeholder = 'e.g. AgriFoods Processing Ltd.';
+      } else if (role === 'logistics') {
+        submitBtn.style.backgroundColor = '#7e22ce';
+        orgLabel.textContent = 'Fleet / Transport Agency *';
+        orgInput.placeholder = 'e.g. GreenWays Transit Corp';
+      } else if (role === 'admin') {
+        submitBtn.style.backgroundColor = '#b91c1c';
+        orgLabel.textContent = 'Mandi Authority / APMC Dept *';
+        orgInput.placeholder = 'e.g. Tamil Nadu Agricultural Board';
+      }
+    }
+
+    const MANDI_COORDINATE_PRESETS = {
+      lasalgaon: { name: "Lasalgaon APMC Yard, Nashik, Maharashtra", lat: 20.1472, lng: 74.2255 },
+      narayangaon: { name: "Narayangaon APMC Yard, Junnar, Pune", lat: 19.1197, lng: 73.9782 },
+      pimpalgaon: { name: "Pimpalgaon Baswant APMC, Nashik", lat: 20.1738, lng: 73.9856 },
+      sangli: { name: "Sangli Spices & Turmeric Park, Sangli", lat: 16.8524, lng: 74.5815 },
+      erode: { name: "Thindal Farmgate Cluster, Erode, Tamil Nadu", lat: 11.3190, lng: 77.6880 },
+      latur: { name: "Latur Mega Silo Complex, Marathwada", lat: 18.4088, lng: 76.5604 },
+      nagpur: { name: "Kalmeshwar Citrus Yard, Nagpur", lat: 21.2333, lng: 78.9167 }
+    };
+
+    function applyMandiPreset(presetKey) {
+      if (presetKey === 'custom') return;
+      const preset = MANDI_COORDINATE_PRESETS[presetKey];
+      if (preset) {
+        document.getElementById('reg-location').value = preset.name;
+        document.getElementById('reg-latitude').value = preset.lat;
+        document.getElementById('reg-longitude').value = preset.lng;
+      }
+    }
+
+    function handleRegisterSubmit(e) {
+      e.preventDefault();
+      const alertBox = document.getElementById('auth-alert');
+      const role = document.querySelector('input[name="accountRole"]:checked').value;
+      const name = document.getElementById('reg-name').value;
+      const phone = document.getElementById('reg-phone').value;
+      const email = document.getElementById('reg-email').value;
+      const org = document.getElementById('reg-org').value;
+      const location = document.getElementById('reg-location').value;
+      const latInput = document.getElementById('reg-latitude');
+      const lngInput = document.getElementById('reg-longitude');
+      const latitude = latInput ? parseFloat(latInput.value) : 20.1472;
+      const longitude = lngInput ? parseFloat(lngInput.value) : 74.2255;
+      const password = document.getElementById('reg-password').value;
+      const confirmPassword = document.getElementById('reg-password-confirm').value;
+
+      if (password !== confirmPassword) {
+        alertBox.className = 'auth-alert error';
+        alertBox.textContent = 'Passwords do not match. Please re-enter.';
+        return;
+      }
+
+      if (password.length < 4) {
+        alertBox.className = 'auth-alert error';
+        alertBox.textContent = 'Password must be at least 4 characters long.';
+        return;
+      }
+
+      const result = AgriNexAuth.register({
+        roleKey: role,
+        name: name,
+        email: email,
+        phone: phone,
+        password: password,
+        location: location,
+        businessName: org,
+        latitude: latitude,
+        longitude: longitude
+      });
+
+      if (result.success) {
+        alertBox.className = 'auth-alert success';
+        alertBox.textContent = result.message;
+        setTimeout(() => {
+          window.location.href = result.redirectUrl;
+        }, 800);
+      } else {
+        alertBox.className = 'auth-alert error';
+        alertBox.textContent = result.message;
+      }
+    }
+  </script>
+</body>
+</html>

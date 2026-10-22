@@ -248,7 +248,22 @@
       renderFpoCards();
     });
 
-    function renderFpoCards() {
+    function handleSearch(query) {
+      const q = (query || '').toLowerCase().trim();
+      const container = document.getElementById('fpo-grid-container');
+      if (!container || !logisticsData.dispatchOrders) return;
+      const fpos = list || logisticsData.dispatchOrders.filter(o => o.orderType === 'bulk_fpo');
+      const filtered = !q ? fpos : fpos.filter(o => 
+        (o.orderCode && o.orderCode.toLowerCase().includes(q)) ||
+        (o.cropName && o.cropName.toLowerCase().includes(q)) ||
+        (o.pickupFarmerName && o.pickupFarmerName.toLowerCase().includes(q)) ||
+        (o.pickupAddress && o.pickupAddress.toLowerCase().includes(q)) ||
+        (o.deliveryAddress && o.deliveryAddress.toLowerCase().includes(q))
+      );
+      renderFpoCards(filtered);
+    }
+
+    function renderFpoCards(list) {
       const container = document.getElementById("fpo-grid-container");
       if (!container || !logisticsData.dispatchOrders) return;
 

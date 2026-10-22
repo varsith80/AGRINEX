@@ -1668,3 +1668,11 @@ function savePodSignature(orderCode = 'CLUSTER-AGX-801') {
     statusBadge.style.color = '#15803d';
   }
 }
+
+
+// Global Search Handler for Logistics pages
+window.handleSearch = function(query) {
+  if (typeof renderDispatchTable === "function") renderDispatchTable(query);
+  else if (typeof renderExpressPage === "function") renderExpressPage(null, query);
+  else if (typeof renderFpoCards === "function") renderFpoCards(null, query);
+};

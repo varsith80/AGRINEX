@@ -240,7 +240,7 @@ const AgriNexSidebar = {
     const sidebar = document.querySelector('.sidebar');
     if (!sidebar) return;
 
-    // Set tooltips on all nav items for collapsed mode
+    // Tooltips on nav items
     const navItems = sidebar.querySelectorAll('.nav-item');
     navItems.forEach(item => {
       const span = item.querySelector('span');
@@ -249,18 +249,22 @@ const AgriNexSidebar = {
       }
     });
 
-    // Inject toggle button into sidebar brand header if not present
+    // Mobile backdrop
+    let backdrop = document.querySelector('.sidebar-mobile-backdrop');
+    if (!backdrop) {
+      backdrop = document.createElement('div');
+      backdrop.className = 'sidebar-mobile-backdrop';
+      document.body.appendChild(backdrop);
+    }
+
+    // Toggle button in sidebar brand
     const brand = sidebar.querySelector('.sidebar-brand');
     if (brand && !brand.querySelector('.sidebar-toggle-btn')) {
       const toggleBtn = document.createElement('button');
       toggleBtn.className = 'sidebar-toggle-btn';
       toggleBtn.id = 'sidebar-toggle-btn';
       toggleBtn.title = 'Toggle Sidebar Collapse (Ctrl + B)';
-      toggleBtn.innerHTML = `
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-      `;
+      toggleBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>';
       toggleBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         this.toggle();
@@ -268,22 +272,47 @@ const AgriNexSidebar = {
       brand.appendChild(toggleBtn);
     }
 
-    // Add keyboard shortcut Ctrl + B to toggle sidebar
+    // Mobile drawer listeners
+    document.addEventListener('click', (e) => {
+      const mobileToggle = e.target.closest('.mobile-sidebar-toggle') || e.target.closest('#mobile-sidebar-toggle');
+      if (mobileToggle) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.toggleMobileDrawer();
+        return;
+      }
+      if (e.target.classList.contains('sidebar-mobile-backdrop')) {
+        this.closeMobileDrawer();
+        return;
+      }
+      if (window.innerWidth <= 1024 && e.target.closest('.sidebar .nav-item')) {
+        this.closeMobileDrawer();
+      }
+    });
+
+    // Keyboard shortcut Ctrl + B
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         this.toggle();
       }
+      if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
+        this.closeMobileDrawer();
+      }
     });
 
-    // Restore persistent state from localStorage
-    const isCollapsed = localStorage.getItem('agrinex_sidebar_collapsed') === 'true';
-    if (isCollapsed) {
+    // Restore persistent state
+    const isCollapsed = localStorage.getItem('agrinex_sidebar_collapsed') === 'true' || localStorage.getItem('agrinex_admin_sidebar_collapsed') === 'true';
+    if (isCollapsed && window.innerWidth > 1024) {
       this.collapse(false);
     }
   },
 
   toggle() {
+    if (window.innerWidth <= 1024) {
+      this.toggleMobileDrawer();
+      return;
+    }
     const sidebar = document.querySelector('.sidebar');
     if (!sidebar) return;
     if (sidebar.classList.contains('collapsed')) {
@@ -293,12 +322,19 @@ const AgriNexSidebar = {
     }
   },
 
+  toggleCollapse() {
+    this.toggle();
+  },
+
   collapse(animate = true) {
     const sidebar = document.querySelector('.sidebar');
     if (!sidebar) return;
     sidebar.classList.add('collapsed');
     localStorage.setItem('agrinex_sidebar_collapsed', 'true');
-    window.AgriNexBus.emit('sidebar:state', { collapsed: true }, { broadcast: false, showToast: false });
+    localStorage.setItem('agrinex_admin_sidebar_collapsed', 'true');
+    if (window.AgriNexBus) {
+      window.AgriNexBus.emit('sidebar:state', { collapsed: true }, { broadcast: false, showToast: false });
+    }
   },
 
   expand() {
@@ -306,7 +342,27 @@ const AgriNexSidebar = {
     if (!sidebar) return;
     sidebar.classList.remove('collapsed');
     localStorage.setItem('agrinex_sidebar_collapsed', 'false');
-    window.AgriNexBus.emit('sidebar:state', { collapsed: false }, { broadcast: false, showToast: false });
+    localStorage.setItem('agrinex_admin_sidebar_collapsed', 'false');
+    if (window.AgriNexBus) {
+      window.AgriNexBus.emit('sidebar:state', { collapsed: false }, { broadcast: false, showToast: false });
+    }
+  },
+
+  toggleMobileDrawer() {
+    const sidebar = document.querySelector('.sidebar');
+    const backdrop = document.querySelector('.sidebar-mobile-backdrop');
+    if (!sidebar) return;
+    const isOpen = sidebar.classList.toggle('mobile-open');
+    if (backdrop) backdrop.classList.toggle('active', isOpen);
+    document.body.style.overflow = isOpen ? 'hidden' : '';
+  },
+
+  closeMobileDrawer() {
+    const sidebar = document.querySelector('.sidebar');
+    const backdrop = document.querySelector('.sidebar-mobile-backdrop');
+    if (sidebar) sidebar.classList.remove('mobile-open');
+    if (backdrop) backdrop.classList.remove('active');
+    document.body.style.overflow = '';
   }
 };
 
@@ -845,100 +901,6 @@ const AgriNexCommandPalette = {
     if (item && typeof item.action === 'function') {
       item.action();
     }
-  }
-};
-
-/* =========================================================================
-   5. AGRINEX SIDEBAR & MOBILE DRAWER CONTROLLER
-   ========================================================================= */
-const AgriNexSidebar = {
-  init() {
-    const sidebar = document.querySelector('.sidebar');
-    if (!sidebar) return;
-
-    // Create backdrop if not already existing
-    let backdrop = document.querySelector('.sidebar-mobile-backdrop');
-    if (!backdrop) {
-      backdrop = document.createElement('div');
-      backdrop.className = 'sidebar-mobile-backdrop';
-      document.body.appendChild(backdrop);
-    }
-
-    // Toggle desktop collapse button
-    const toggleBtn = document.getElementById('sidebar-toggle-btn');
-    if (toggleBtn) {
-      toggleBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.toggleCollapse();
-      });
-    }
-
-    // Toggle mobile off-canvas drawer
-    document.addEventListener('click', (e) => {
-      const mobileToggle = e.target.closest('.mobile-sidebar-toggle') || e.target.closest('#mobile-sidebar-toggle');
-      if (mobileToggle) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.toggleMobileDrawer();
-        return;
-      }
-
-      // Close mobile drawer if clicking backdrop
-      if (e.target.classList.contains('sidebar-mobile-backdrop')) {
-        this.closeMobileDrawer();
-        return;
-      }
-
-      // If clicked inside sidebar on a nav link and in mobile viewport, auto-close drawer
-      if (window.innerWidth <= 1024 && e.target.closest('.sidebar .nav-item')) {
-        this.closeMobileDrawer();
-      }
-    });
-
-    // Keyboard shortcuts
-    window.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
-        e.preventDefault();
-        this.toggleCollapse();
-      }
-      if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
-        this.closeMobileDrawer();
-      }
-    });
-
-    // Restore desktop collapsed state
-    const isCollapsed = localStorage.getItem('agrinex_admin_sidebar_collapsed') === 'true';
-    if (isCollapsed && window.innerWidth > 1024) {
-      sidebar.classList.add('collapsed');
-    }
-  },
-
-  toggleCollapse() {
-    const sidebar = document.querySelector('.sidebar');
-    if (!sidebar) return;
-    if (window.innerWidth <= 1024) {
-      this.toggleMobileDrawer();
-      return;
-    }
-    sidebar.classList.toggle('collapsed');
-    localStorage.setItem('agrinex_admin_sidebar_collapsed', sidebar.classList.contains('collapsed'));
-  },
-
-  toggleMobileDrawer() {
-    const sidebar = document.querySelector('.sidebar');
-    const backdrop = document.querySelector('.sidebar-mobile-backdrop');
-    if (!sidebar) return;
-    const isOpen = sidebar.classList.toggle('mobile-open');
-    if (backdrop) backdrop.classList.toggle('active', isOpen);
-    document.body.style.overflow = isOpen ? 'hidden' : '';
-  },
-
-  closeMobileDrawer() {
-    const sidebar = document.querySelector('.sidebar');
-    const backdrop = document.querySelector('.sidebar-mobile-backdrop');
-    if (sidebar) sidebar.classList.remove('mobile-open');
-    if (backdrop) backdrop.classList.remove('active');
-    document.body.style.overflow = '';
   }
 };
 

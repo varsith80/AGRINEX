@@ -567,7 +567,7 @@
 
   function getDict() {
     const lang = getCurrentLang();
-    return LITE_I18N[lang] || LITE_I18N.mr || LITE_I18N.en;
+    return LITE_I18N[lang] || LITE_I18N.en || LITE_I18N.mr;
   }
 
   // Native & Sarvam Speech Synthesis
@@ -821,7 +821,10 @@
 
   function setFarmerLanguage(lang) {
     localStorage.setItem('agrinex_farmer_language', lang);
-    if (window.setFarmerLanguageGlobal) {
+    localStorage.setItem('agrinex_language', lang);
+    if (typeof window.setFarmerLanguage === 'function') {
+      window.setFarmerLanguage(lang);
+    } else if (typeof window.setFarmerLanguageGlobal === 'function') {
       window.setFarmerLanguageGlobal(lang);
     }
     updateFarmerLiteLanguage(lang);
@@ -850,6 +853,7 @@
 
   // Main Render of Simple Mode UI
   function renderFarmerLiteInterface() {
+    if (!isLiteMode) return;
     const container = document.getElementById('lite-mode-container');
     if (!container) return;
 

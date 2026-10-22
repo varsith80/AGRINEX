@@ -15303,7 +15303,8 @@
     }
   }
 
-  function setLogisticsLanguage(lang) {
+  const AGX_LOGISTICS_TAB_ID = 'logistics_tab_' + Math.random().toString(36).substring(2, 9);
+  function setLogisticsLanguage(lang, shouldBroadcast = true) {
     if (!['en', 'hi', 'mr', 'ta'].includes(lang)) lang = 'en';
 
     try {
@@ -15385,7 +15386,7 @@
   }
 
   // Real-time cross-tab synchronization listeners
-  if (typeof BroadcastChannel !== 'undefined') {
+  if (typeof BroadcastChannel !== "undefined" && typeof window !== "undefined") {
     try {
       const syncCh = new BroadcastChannel('agrinex_language_sync');
       syncCh.onmessage = (e) => {

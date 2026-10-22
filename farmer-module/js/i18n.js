@@ -2021,7 +2021,7 @@
 
   function getFarmerLanguage() {
     try {
-      return localStorage.getItem('agrinex_language') || localStorage.getItem(STORAGE_KEY) || 'en';
+      return localStorage.getItem(STORAGE_KEY) || localStorage.getItem('agrinex_language') || 'en';
     } catch (e) {
       return 'en';
     }
@@ -17064,15 +17064,17 @@
     }
   }
 
-  function setFarmerLanguage(lang) {
+  const AGX_FARMER_TAB_ID = 'farmer_tab_' + Math.random().toString(36).substring(2, 9);
+  let isFarmerLangUpdating = false;
+
+  function setFarmerLanguage(lang, shouldBroadcast = true) {
     if (!['en', 'hi', 'mr'].includes(lang)) lang = 'en';
+    if (isFarmerLangUpdating) return;
+    isFarmerLangUpdating = true;
 
     try {
-      localStorage.setItem('agrinex_language', lang);
       localStorage.setItem('agrinex_farmer_language', lang);
-      localStorage.setItem('agrinex_buyer_language', lang);
-      localStorage.setItem('agrinex_logistics_language', lang);
-      localStorage.setItem('agrinex_admin_language', lang);
+      localStorage.setItem('agrinex_language', lang);
     } catch (e) {}
 
     // Update Dropdown UI & Checkmarks
@@ -17111,31 +17113,28 @@
       }
     }
 
-    // Re-render dynamic views across all farmer pages
-    if (typeof window.renderDashboard === 'function') window.renderDashboard();
-    if (typeof window.renderListings === 'function') window.renderListings();
-    if (typeof window.renderFPOHub === 'function') window.renderFPOHub();
-    if (typeof window.renderAllCrops === 'function') window.renderAllCrops();
-    if (typeof window.renderMandiPrices === 'function') window.renderMandiPrices();
-    if (typeof window.renderCropsTable === 'function') window.renderCropsTable();
-    if (typeof window.renderLots === 'function') window.renderLots();
-    if (typeof window.renderOffers === 'function') window.renderOffers();
-    if (typeof window.renderBids === 'function') window.renderBids();
-    if (typeof window.loadBids === 'function') window.loadBids();
-    if (typeof window.renderEscrow === 'function') window.renderEscrow();
-    if (typeof window.loadEscrows === 'function') window.loadEscrows();
-    if (typeof window.renderOrders === 'function') window.renderOrders();
-    if (typeof window.loadShipments === 'function') window.loadShipments();
-    if (typeof window.renderChatSidebar === 'function') window.renderChatSidebar();
-    if (typeof window.calculateProfit === 'function') window.calculateProfit();
+    // Re-render dynamic views safely
+    try { if (typeof window.renderDashboard === 'function') window.renderDashboard(); } catch(e){}
+    try { if (typeof window.renderListings === 'function') window.renderListings(); } catch(e){}
+    try { if (typeof window.renderFPOHub === 'function') window.renderFPOHub(); } catch(e){}
+    try { if (typeof window.renderAllCrops === 'function') window.renderAllCrops(); } catch(e){}
+    try { if (typeof window.renderMandiPrices === 'function') window.renderMandiPrices(); } catch(e){}
+    try { if (typeof window.renderCropsTable === 'function') window.renderCropsTable(); } catch(e){}
+    try { if (typeof window.renderLots === 'function') window.renderLots(); } catch(e){}
+    try { if (typeof window.renderOffers === 'function') window.renderOffers(); } catch(e){}
+    try { if (typeof window.renderBids === 'function') window.renderBids(); } catch(e){}
+    try { if (typeof window.renderEscrow === 'function') window.renderEscrow(); } catch(e){}
+    try { if (typeof window.renderOrders === 'function') window.renderOrders(); } catch(e){}
+    try { if (typeof window.renderChatSidebar === 'function') window.renderChatSidebar(); } catch(e){}
+    try { if (typeof window.calculateProfit === 'function') window.calculateProfit(); } catch(e){}
 
-    // Translate entire DOM immediately including newly rendered dynamic content
+    // Translate entire DOM immediately
     if (typeof document !== 'undefined' && document.body) {
       walkAndTranslateDOM(document.body, lang);
       startDOMObserver();
     }
 
-    // Trigger toast notification if showNotificationToast exists
+    // Trigger toast notification
     const toastMsgs = {
       en: 'Language set to English',
       hi: 'भाषा बदलकर हिन्दी कर दी गई है',
@@ -17145,20 +17144,25 @@
       window.showNotificationToast(toastMsgs[lang] || toastMsgs.en, 'success');
     }
 
-    // Cross-tab and module broadcast
+    // Local custom event
     if (typeof window !== 'undefined') {
       try {
         window.dispatchEvent(new CustomEvent('agrinex_language_changed', { detail: { lang: lang } }));
       } catch (e) {}
     }
 
-    try {
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('agrinex_language_sync');
-        ch.postMessage({ lang: lang });
-        ch.close();
-      }
-    } catch (e) {}
+    // Broadcast only once and prevent loop
+    if (shouldBroadcast) {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel('agrinex_language_sync');
+          ch.postMessage({ lang: lang, senderId: AGX_FARMER_TAB_ID, source: 'farmer' });
+          ch.close();
+        }
+      } catch (e) {}
+    }
+
+    isFarmerLangUpdating = false;
   }
 
   function initFarmerI18n() {
@@ -17167,13 +17171,14 @@
   }
 
   // Cross-module and cross-tab real-time sync listeners
-  if (typeof BroadcastChannel !== 'undefined') {
+  if (typeof BroadcastChannel !== "undefined" && typeof window !== "undefined") {
     try {
       const syncCh = new BroadcastChannel('agrinex_language_sync');
       syncCh.onmessage = (e) => {
         if (e && e.data && e.data.lang && ['en', 'hi', 'mr'].includes(e.data.lang)) {
+          if (e.data.senderId === AGX_FARMER_TAB_ID) return; // Prevent echo ping-pong
           if (e.data.lang !== getFarmerLanguage()) {
-            setFarmerLanguage(e.data.lang);
+            setFarmerLanguage(e.data.lang, false); // Do not re-broadcast
           }
         }
       };
@@ -17184,9 +17189,7 @@
     window.addEventListener('storage', (e) => {
       if (e.key === 'agrinex_language' || e.key === 'agrinex_farmer_language') {
         if (e.newValue && ['en', 'hi', 'mr'].includes(e.newValue)) {
-          if (e.newValue !== getFarmerLanguage()) {
-            setFarmerLanguage(e.newValue);
-          }
+          if (e.newValue !== getFarmerLanguage()) { setFarmerLanguage(e.newValue, false); }
         }
       }
     });
@@ -17212,6 +17215,7 @@
     };
 
     window.setFarmerLanguage = setFarmerLanguage;
+    window.setFarmerLanguageGlobal = setFarmerLanguage;
     window.getFarmerLanguage = getFarmerLanguage;
     window.toggleLanguageMenu = toggleLanguageMenu;
     window.tFarmer = tText;

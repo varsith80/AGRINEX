@@ -7584,7 +7584,8 @@
   }
 
   // Master Language Switcher: Sets language and updates DOM everywhere in buyer module
-  function setBuyerLanguage(lang) {
+  const AGX_BUYER_TAB_ID = 'buyer_tab_' + Math.random().toString(36).substring(2, 9);
+  function setBuyerLanguage(lang, shouldBroadcast = true) {
     if (!TRANSLATIONS[lang]) {
       lang = 'en';
     }
